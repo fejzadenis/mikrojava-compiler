@@ -1,0 +1,483 @@
+package rs.ac.bg.etf.pp1;
+
+import java_cup.runtime.*;
+import org.apache.log4j.*;
+import rs.ac.bg.etf.pp1.ast.*;
+
+parser code {:
+
+	boolean errorDetected;
+	
+	Logger log = Logger.getLogger(getClass());
+   
+   
+    // slede redefinisani metodi za prijavu gresaka radi izmene teksta poruke
+     
+    public void report_fatal_error(String message, Object info) throws java.lang.Exception {
+      done_parsing();
+      report_error(message, info);
+    }
+  
+    public void syntax_error(Symbol cur_token) {
+        report_error("\nSintaksna greska", cur_token);
+    }
+  
+    public void unrecovered_syntax_error(Symbol cur_token) throws java.lang.Exception {
+        report_fatal_error("Fatalna greska, parsiranje se ne moze nastaviti", cur_token);
+    }
+
+    public void report_error(String message, Object info) {
+    	errorDetected = true;
+    	StringBuilder msg = new StringBuilder(message); 
+    	if (info instanceof Symbol)
+            msg.append (" na liniji ").append(((Symbol)info).left);
+        log.error(msg.toString());
+    }
+
+:}
+
+
+init with {:
+	errorDetected = false;
+:}
+
+
+scan with {:
+	Symbol s = this.getScanner().next_token();
+	if (s != null && s.value != null) 
+		log.info(s.toString() + " " + s.value.toString());
+	return s;
+:}
+
+terminal PROG, CONST, ENUM, NEW;
+terminal IF, ELSE, BREAK, CONTINUE, RETURN, READ, PRINT, VOID;
+terminal PLUS, MINUS, MUL, DIV, MOD, DOT;
+terminal EQUAL, NOTEQUAL, GREATER, GREATEREQUAL, LESS, LESSEQUAL;
+terminal ASSIGN, LENGTH, DEC, INC;
+terminal OR, AND;
+terminal SEMI, COMMA;
+terminal FOR, SWITCH, CASE, COLON, QUESTION;
+terminal LPAREN, RPAREN;
+terminal LBRACE, RBRACE;
+terminal LBRACKET, RBRACKET;
+terminal String IDENT;
+terminal Integer NUMBER;
+terminal Integer BOOL;
+terminal Character CHARACTER;
+
+
+nonterminal Program Program;
+nonterminal ProgramName ProgramName;
+nonterminal GlobalDeclList GlobalDeclList;
+nonterminal ForStart ForStart;
+nonterminal CondEnd CondEnd;
+
+/* const */
+nonterminal ConDecList ConDecList;
+nonterminal ConDecl ConDecl;
+nonterminal ConDeclMore ConDeclMore;
+nonterminal Constant Constant;
+nonterminal Else Else;
+
+/* types */
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Type;
+
+/* enums */
+nonterminal EnumDecl EnumDecl;
+nonterminal EnumName EnumName;
+nonterminal EnumItem EnumItem;
+nonterminal EnumItemList EnumItemList;
+nonterminal EnumValueOpt EnumValueOpt;
+
+/* variables */
+nonterminal VarDecl VarDecl;
+nonterminal VarDeclMore VarDeclMore;
+nonterminal VarDeclList VarDeclList;
+nonterminal VarDeclListRec VarDeclListRec;
+
+/* methods */
+nonterminal MethodDeclList MethodDeclList;
+nonterminal MethodDecl MethodDecl;
+nonterminal rs.etf.pp1.symboltable.concepts.Obj MethodTypeAndName;
+
+/* formal parameters */
+nonterminal FormPar FormPar;
+nonterminal FormParMore FormParMore;
+nonterminal FormParList FormParList;
+
+/* statements */
+nonterminal Statement Statement;
+nonterminal StatementList StatementList;
+nonterminal StatementElse StatementElse;
+
+/* for-loop */
+nonterminal ForInit ForInit;
+nonterminal ForCond ForCond;
+nonterminal ForUpdate ForUpdate;
+
+/* switch */
+nonterminal SwitchEnd SwitchEnd;
+nonterminal CaseList CaseList;
+nonterminal SwitchStart SwitchStart;
+nonterminal rs.etf.pp1.symboltable.concepts.Obj CaseLabel;
+
+/* conditions */
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Condition, CondTermList, CondFactList, CondFact, CondTerm;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct RelExpr;
+
+/* expressions */
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Expr;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct ExprNoTernary;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Term;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Factor;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct FactorSub;
+nonterminal Unary Unary;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct MulopFactorList;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct AddopTermList;
+/* designators & calls */
+nonterminal rs.etf.pp1.symboltable.concepts.Obj Designator;
+nonterminal DesignatorStatement DesignatorStatement;
+nonterminal ActParList ActParList;
+nonterminal ActPar ActPar;
+nonterminal ActParMore ActParMore;
+nonterminal ActParListStart ActParListStart;
+nonterminal rs.etf.pp1.symboltable.concepts.Obj DesignatorArrayName;
+
+
+/* operators */
+nonterminal Assignop Assignop;
+nonterminal Addop Addop;
+nonterminal Mulop Mulop;
+nonterminal Relop Relop;
+nonterminal TernaryMid TernaryMid;
+
+
+
+
+precedence left ELSE;
+
+Program ::= (Program) PROG ProgramName:P1 GlobalDeclList:G2 LBRACE MethodDeclList:M3 RBRACE {: RESULT=new Program(P1, G2, M3); RESULT.setLine(P1left); :};
+
+ProgramName ::= (ProgramName) IDENT:I1 {: RESULT=new ProgramName(I1); RESULT.setLine(I1left); :};
+
+GlobalDeclList ::=		(GlobalDeclList_const) GlobalDeclList:G1 ConDecList:C2 {: RESULT=new GlobalDeclList_const(G1, C2); RESULT.setLine(G1left); :}
+						|
+						(GlobalDeclList_var) GlobalDeclList:G1 VarDeclList:V2 {: RESULT=new GlobalDeclList_var(G1, V2); RESULT.setLine(G1left); :}
+						|
+						(GlobalDeclList_enum) GlobalDeclList:G1 EnumDecl:E2 {: RESULT=new GlobalDeclList_enum(G1, E2); RESULT.setLine(G1left); :}
+						|
+						(GlobalDeclList_empty) {: RESULT=new GlobalDeclList_empty(); :} /* epsilon */
+						;
+
+ConDecList ::= (ConDecList) CONST Type:T1 ConDecl:C2 ConDeclMore:C3 SEMI {: RESULT=new ConDecList(T1, C2, C3); RESULT.setLine(T1left); :};
+
+ConDecl ::= (ConDecl) IDENT:I1 ASSIGN Constant:C2 {: RESULT=new ConDecl(I1, C2); RESULT.setLine(I1left); :};
+
+ConDeclMore ::= (ConDeclMore_comma) COMMA ConDecl:C1 ConDeclMore:C2 {: RESULT=new ConDeclMore_comma(C1, C2); RESULT.setLine(C1left); :}
+				|
+				(ConDeclMore_e) {: RESULT=new ConDeclMore_e(); :} /* epsilon */
+				;
+			
+Constant ::=	(Constant_number) NUMBER:N1 {: RESULT=new Constant_number(N1); RESULT.setLine(N1left); :}
+				|
+				(Constant_character) CHARACTER:C1 {: RESULT=new Constant_character(C1); RESULT.setLine(C1left); :}
+				|
+				(Constant_boolean) BOOL:B1 {: RESULT=new Constant_boolean(B1); RESULT.setLine(B1left); :}
+				;
+
+
+
+Type ::= (Type) IDENT:I1 {: RESULT=new Type(I1); RESULT.setLine(I1left); :};
+
+
+MethodDeclList ::= 	(MethodDeclList_more) MethodDeclList:M1 MethodDecl:M2 {: RESULT=new MethodDeclList_more(M1, M2); RESULT.setLine(M1left); :}
+                    |
+                    (MethodDeclList_empty) {: RESULT=new MethodDeclList_empty(); :} /* epsilon */
+                    ;
+
+MethodDecl ::= (MethodDecl) MethodTypeAndName:M1 LPAREN FormParList:F2 RPAREN VarDeclListRec:V3 LBRACE StatementList:S4 RBRACE {: RESULT=new MethodDecl(M1, F2, V3, S4); RESULT.setLine(M1left); :};
+			
+MethodTypeAndName ::= 	(VoidMethodAndName) VOID IDENT:I1 {: RESULT=new VoidMethodAndName(I1); RESULT.setLine(I1left); :}
+						|
+						(TypeMethodAndName) Type:T1 IDENT:I2 {: RESULT=new TypeMethodAndName(T1, I2); RESULT.setLine(T1left); :}
+						;
+
+
+VarDeclListRec ::= 	(VarDeclListRec_rec) VarDeclListRec:V1 VarDeclList:V2 {: RESULT=new VarDeclListRec_rec(V1, V2); RESULT.setLine(V1left); :}
+					|
+					(VarDeclListRec_e) {: RESULT=new VarDeclListRec_e(); :} /* epsilon */
+					;
+
+
+
+
+VarDeclList ::= (VarDeclList) Type:T1 VarDecl:V2 VarDeclMore:V3 SEMI {: RESULT=new VarDeclList(T1, V2, V3); RESULT.setLine(T1left); :} ;
+
+
+VarDecl ::= (VarDecl_var) IDENT:I1 {: RESULT=new VarDecl_var(I1); RESULT.setLine(I1left); :}  
+			|
+			(VarDecl_array) IDENT:I1 LBRACKET RBRACKET {: RESULT=new VarDecl_array(I1); RESULT.setLine(I1left); :}
+			; 
+
+
+VarDeclMore ::= (VarDeclMore_comma) COMMA VarDecl:V1 VarDeclMore:V2 {: RESULT=new VarDeclMore_comma(V1, V2); RESULT.setLine(V1left); :} 
+				|
+				(VarDeclMore_e) {: RESULT=new VarDeclMore_e(); :} /* epsilon */
+				; 
+
+EnumDecl ::= (EnumDecl) ENUM EnumName:E1 LBRACE EnumItem:E2 EnumItemList:E3 RBRACE {: RESULT=new EnumDecl(E1, E2, E3); RESULT.setLine(E1left); :};
+
+EnumName ::= (EnumName) IDENT:I1 {: RESULT=new EnumName(I1); RESULT.setLine(I1left); :};
+
+EnumItem ::= (EnumItem) IDENT:I1 EnumValueOpt:E2 {: RESULT=new EnumItem(I1, E2); RESULT.setLine(I1left); :};
+
+EnumValueOpt ::=	(EnumValue) ASSIGN NUMBER:N1 {: RESULT=new EnumValue(N1); RESULT.setLine(N1left); :}
+					|
+					(EnumNoValue) {: RESULT=new EnumNoValue(); :} /* epsilon */
+					;
+					
+EnumItemList ::= 	(EnumItemList_more) COMMA EnumItem:E1 EnumItemList:E2 {: RESULT=new EnumItemList_more(E1, E2); RESULT.setLine(E1left); :}
+					|
+					(EnumItemList_empty) {: RESULT=new EnumItemList_empty(); :} /* epsilon */
+					;
+
+
+FormParList ::= 	(FormParList_rec) FormPar:F1 FormParMore:F2 {: RESULT=new FormParList_rec(F1, F2); RESULT.setLine(F1left); :}
+					|
+					(FormParList_e) {: RESULT=new FormParList_e(); :}
+					;
+
+FormParMore ::= 	(FormParMore_comma) COMMA FormPar:F1 FormParMore:F2 {: RESULT=new FormParMore_comma(F1, F2); RESULT.setLine(F1left); :}
+					|
+					(FormParMore_e) {: RESULT=new FormParMore_e(); :} /* epsilon */
+					;
+				
+FormPar ::= 	(FormPar_var) Type:T1 IDENT:I2 {: RESULT=new FormPar_var(T1, I2); RESULT.setLine(T1left); :}  
+				|
+				(FormPar_array) Type:T1 IDENT:I2 LBRACKET RBRACKET {: RESULT=new FormPar_array(T1, I2); RESULT.setLine(T1left); :}
+				; 
+
+
+StatementList ::= (StatementList_rec) StatementList:S1 Statement:S2 {: RESULT=new StatementList_rec(S1, S2); RESULT.setLine(S1left); :}
+				  |										   
+				  (StatementList_empty) {: RESULT=new StatementList_empty(); :} /* epsilon */
+				   ;
+
+
+				
+Statement ::=	(StatementDesignator) DesignatorStatement:D1 SEMI {: RESULT=new StatementDesignator(D1); RESULT.setLine(D1left); :}
+				|
+				(StatementIf) IF LPAREN Condition:C1 RPAREN Statement:S2 StatementElse:S3 {: RESULT=new StatementIf(C1, S2, S3); RESULT.setLine(C1left); :}
+				|
+				(StatementBreak) BREAK SEMI {: RESULT=new StatementBreak(); :}
+				| 
+				(StatementContinue) CONTINUE SEMI {: RESULT=new StatementContinue(); :}
+				|
+				(StatementReturnExpression) RETURN Expr:E1 SEMI {: RESULT=new StatementReturnExpression(E1); RESULT.setLine(E1left); :}
+				|
+				(StatementReturn) RETURN SEMI {: RESULT=new StatementReturn(); :}
+				|
+				(StatementRead) READ LPAREN Designator:D1 RPAREN SEMI {: RESULT=new StatementRead(D1); RESULT.setLine(D1left); :}
+				|
+				(StatementPrint) PRINT LPAREN Expr:E1 RPAREN SEMI {: RESULT=new StatementPrint(E1); RESULT.setLine(E1left); :}
+			  	|
+			  	(StatementPrintMore) PRINT LPAREN Expr:E1 COMMA NUMBER:N2 RPAREN SEMI {: RESULT=new StatementPrintMore(E1, N2); RESULT.setLine(E1left); :}
+			  	|
+			  	(StatementSwitch) SwitchStart:S1 LPAREN Expr:E2 RPAREN LBRACE CaseList:C3 SwitchEnd:S4 {: RESULT=new StatementSwitch(S1, E2, C3, S4); RESULT.setLine(S1left); :}
+			  	|
+			  	(StatementFor) ForStart:F1 LPAREN ForInit:F2 SEMI ForCond:F3 CondEnd:C4 ForUpdate:F5 RPAREN Statement:S6 {: RESULT=new StatementFor(F1, F2, F3, C4, F5, S6); RESULT.setLine(F1left); :}
+			  	|
+				(StmtList) LBRACE StatementList:S1 RBRACE {: RESULT=new StmtList(S1); RESULT.setLine(S1left); :}
+				;
+
+SwitchStart ::= (SwitchStart) SWITCH {: RESULT=new SwitchStart(); :};
+
+SwitchEnd ::= (SwitchEnd) RBRACE {: RESULT=new SwitchEnd(); :};
+
+CondEnd ::= (CondEnd) SEMI {: RESULT=new CondEnd(); :};
+
+ForStart ::= (ForStart) FOR {: RESULT=new ForStart(); :};
+
+StatementElse ::= (StatementElse_yes) Else:E1 Statement:S2 {: RESULT=new StatementElse_yes(E1, S2); RESULT.setLine(E1left); :}
+			 |
+			 (StatementElse_no) {: RESULT=new StatementElse_no(); :} /* epsilon */
+			 ;
+
+
+Else ::= (Else) ELSE {: RESULT=new Else(); :};
+
+CaseList ::=	(Case) CaseList:C1 CASE CaseLabel:C2 COLON StatementList:S3 {: RESULT=new Case(C1, C2, S3); RESULT.setLine(C1left); :}
+        			|
+        			(NoCase) {: RESULT=new NoCase(); :} /* epsilon */
+        			;
+        
+
+
+CaseLabel ::= (CaseLabel) NUMBER:N1 {: RESULT=new CaseLabel(N1); RESULT.setLine(N1left); :};
+
+ForInit ::= 	(ForInit_stmt) DesignatorStatement:D1 {: RESULT=new ForInit_stmt(D1); RESULT.setLine(D1left); :}
+				|
+				(ForInit_empty) {: RESULT=new ForInit_empty(); :} /* epsilon */
+				;
+
+ForCond ::=		(ForCond_cond) Condition:C1 {: RESULT=new ForCond_cond(C1); RESULT.setLine(C1left); :}
+        		|
+        		(ForCond_empty) {: RESULT=new ForCond_empty(); :} /* epsilon */
+        		;
+        
+ForUpdate ::=	(ForUpdate_stmt) DesignatorStatement:D1 {: RESULT=new ForUpdate_stmt(D1); RESULT.setLine(D1left); :}
+       			|
+        		(ForUpdate_empty) {: RESULT=new ForUpdate_empty(); :} /* epsilon */
+        		;
+
+Condition ::= (Condition) CondTermList:C1 {: RESULT=new Condition(C1); RESULT.setLine(C1left); :};
+
+CondTermList ::=  (CondTermList_or) CondTermList:C1 OR CondTerm:C2 {: RESULT=new CondTermList_or(C1, C2); RESULT.setLine(C1left); :}
+				  |
+				  (CondTermList_ct) CondTerm:C1 {: RESULT=new CondTermList_ct(C1); RESULT.setLine(C1left); :}
+				  ;
+
+CondTerm ::= (CondTerm) CondFactList:C1 {: RESULT=new CondTerm(C1); RESULT.setLine(C1left); :};
+
+CondFactList ::=  (CondFactList_and) CondFactList:C1 AND CondFact:C2 {: RESULT=new CondFactList_and(C1, C2); RESULT.setLine(C1left); :} 
+				  |
+				  (CondFactList_cf) CondFact:C1 {: RESULT=new CondFactList_cf(C1); RESULT.setLine(C1left); :}
+				  ;
+				
+CondFact ::= 	(CondFact_expr) RelExpr:R1 {: RESULT=new CondFact_expr(R1); RESULT.setLine(R1left); :}
+				| 
+				(CondFact_expr_r_expr) RelExpr:R1 Relop:R2 RelExpr:R3 {: RESULT=new CondFact_expr_r_expr(R1, R2, R3); RESULT.setLine(R1left); :}
+				;	
+
+RelExpr ::= (RelExpr) ExprNoTernary:E1 {: RESULT=new RelExpr(E1); RESULT.setLine(E1left); :};
+
+				
+DesignatorStatement ::= (DesignatorStatement_assign) Designator:D1 Assignop:A2 Expr:E3 {: RESULT=new DesignatorStatement_assign(D1, A2, E3); RESULT.setLine(D1left); :}
+						|
+						(DesignatorStatement_func) Designator:D1 LPAREN ActParList:A2 RPAREN {: RESULT=new DesignatorStatement_func(D1, A2); RESULT.setLine(D1left); :}
+						|
+						(DesignatorStatement_inc) Designator:D1 INC {: RESULT=new DesignatorStatement_inc(D1); RESULT.setLine(D1left); :} 
+						|
+						(DesignatorStatement_dec) Designator:D1 DEC {: RESULT=new DesignatorStatement_dec(D1); RESULT.setLine(D1left); :}
+						|
+						(DesignatorStatement_error) error:e
+						{: parser.report_error("Oporavak od greske u DS. Linija: " + eleft, null); :} {: RESULT=new DesignatorStatement_error(); :}
+						;				
+
+
+ActParList ::= 	(ActParList_rec) ActParListStart:A1 ActPar:A2 ActParMore:A3 {: RESULT=new ActParList_rec(A1, A2, A3); RESULT.setLine(A1left); :}
+				|
+				(ActParList_e) ActParListStart:A1 {: RESULT=new ActParList_e(A1); RESULT.setLine(A1left); :}
+				;
+
+ActParListStart ::= (ActParListStart) {: RESULT=new ActParListStart(); :} /* epsilon */;
+
+ActParMore ::= 	(ActParMore_comma) COMMA ActPar:A1 ActParMore:A2 {: RESULT=new ActParMore_comma(A1, A2); RESULT.setLine(A1left); :}
+				|
+				(ActParMore_e) {: RESULT=new ActParMore_e(); :} /* epsilon */
+				;
+	
+				
+ActPar ::= 	(ActPar) Expr:E1 {: RESULT=new ActPar(E1); RESULT.setLine(E1left); :};
+
+
+
+            
+Unary ::= 	(Unary_m) MINUS {: RESULT=new Unary_m(); :}
+			|
+			(Unary_e) {: RESULT=new Unary_e(); :} /* epsilon */
+			;
+           
+
+Expr ::= 	(ExprTern)  ExprNoTernary:E1 {: RESULT=new ExprTern(E1); RESULT.setLine(E1left); :}
+			|
+		 	(ExprTernary) Condition:C1 QUESTION Expr:E2 TernaryMid:T3 COLON Expr:E4 {: RESULT=new ExprTernary(C1, E2, T3, E4); RESULT.setLine(C1left); :}
+		 	;
+	
+TernaryMid ::= (TernaryMid) {: RESULT=new TernaryMid(); :} /* epsilon */;
+		 
+ExprNoTernary ::= (ExprNoTernary) AddopTermList:A1 {: RESULT=new ExprNoTernary(A1); RESULT.setLine(A1left); :} ;
+
+AddopTermList ::=  	(AddopTermList_add) AddopTermList:A1 Addop:A2 Term:T3 {: RESULT=new AddopTermList_add(A1, A2, T3); RESULT.setLine(A1left); :}
+                  	|
+                  	(AddopTermList_term) Term:T1 {: RESULT=new AddopTermList_term(T1); RESULT.setLine(T1left); :}
+                  	;
+
+			 
+Term ::= (Term) MulopFactorList:M1 {: RESULT=new Term(M1); RESULT.setLine(M1left); :};
+
+
+MulopFactorList ::= 	(MulopFactorList_mulop) MulopFactorList:M1 Mulop:M2 Factor:F3 {: RESULT=new MulopFactorList_mulop(M1, M2, F3); RESULT.setLine(M1left); :}
+						|
+						(MulopFactorList_factor) Factor:F1 {: RESULT=new MulopFactorList_factor(F1); RESULT.setLine(F1left); :}
+						;
+	
+
+
+Factor ::= (Factor) Unary:U1 FactorSub:F2 {: RESULT=new Factor(U1, F2); RESULT.setLine(U1left); :};
+	 
+FactorSub ::= 		(FactorSub_var) Designator:D1 {: RESULT=new FactorSub_var(D1); RESULT.setLine(D1left); :}
+					|
+					(FactorSub_func) Designator:D1 LPAREN ActParList:A2 RPAREN {: RESULT=new FactorSub_func(D1, A2); RESULT.setLine(D1left); :}
+			   		|
+			   		(FactorSub_n) NUMBER:n {: RESULT=new FactorSub_n(n); RESULT.setLine(nleft); :}
+			   		|
+			   		(FactorSub_c) CHARACTER:c {: RESULT=new FactorSub_c(c); RESULT.setLine(cleft); :}
+			   		|
+			   		(FactorSub_b) BOOL:b {: RESULT=new FactorSub_b(b); RESULT.setLine(bleft); :}
+			   		|		   	
+			   		(FactorSub_new_array) NEW Type:T1 LBRACKET Expr:E2 RBRACKET {: RESULT=new FactorSub_new_array(T1, E2); RESULT.setLine(T1left); :}
+			   		|
+			   		(FactorSub_new_type) NEW Type:T1 {: RESULT=new FactorSub_new_type(T1); RESULT.setLine(T1left); :}
+			   		|
+			   		(FactorSub_expr) LPAREN Expr:E1 RPAREN {: RESULT=new FactorSub_expr(E1); RESULT.setLine(E1left); :}
+			   		;
+
+
+
+
+Designator ::= 	(Designator_var) IDENT:name {: RESULT=new Designator_var(name); RESULT.setLine(nameleft); :}
+				|
+				(Designator_elem) DesignatorArrayName:D1 LBRACKET Expr:E2 RBRACKET {: RESULT=new Designator_elem(D1, E2); RESULT.setLine(D1left); :}
+				|
+				(Designator_enumConst) IDENT:I1 DOT IDENT:I2 {: RESULT=new Designator_enumConst(I1, I2); RESULT.setLine(I1left); :}
+				|
+				(Designator_length) IDENT:I1 DOT LENGTH {: RESULT=new Designator_length(I1); RESULT.setLine(I1left); :}
+				;
+
+DesignatorArrayName ::= (DesignatorArrayName) IDENT:I1 {: RESULT=new DesignatorArrayName(I1); RESULT.setLine(I1left); :};
+
+
+
+Assignop ::= (Assignop) ASSIGN {: RESULT=new Assignop(); :};
+
+Addop ::= (Addop_plus) PLUS {: RESULT=new Addop_plus(); :}
+		  |
+		  (Addop_minus) MINUS {: RESULT=new Addop_minus(); :}
+		  ;
+
+Mulop ::= (Mulop_mul) MUL {: RESULT=new Mulop_mul(); :}
+		  |		  
+		  (Mulop_div) DIV {: RESULT=new Mulop_div(); :}
+		  |
+		  (Mulop_rem) MOD {: RESULT=new Mulop_rem(); :}
+		  ;
+		  
+		  
+Relop ::=	(Relop_eq) EQUAL {: RESULT=new Relop_eq(); :}
+			|
+			(Relop_ne) NOTEQUAL {: RESULT=new Relop_ne(); :}
+			|
+			(Relop_gt) GREATER {: RESULT=new Relop_gt(); :}
+			|
+			(Relop_ge) GREATEREQUAL {: RESULT=new Relop_ge(); :}
+			|
+			(Relop_lt) LESS {: RESULT=new Relop_lt(); :}
+			|
+			(Relop_le) LESSEQUAL {: RESULT=new Relop_le(); :}
+			;
+			
+
+
+
+
